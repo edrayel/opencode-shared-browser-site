@@ -165,6 +165,28 @@ def text_width(
     )
 
 
+def make_vector_assets() -> None:
+    """Rasterise the current vector mark.
+
+    The browser-tab icon is now the bold two-tab mark in public/favicon.svg.
+    Keep every raster size derived from that file so a future mark change has
+    one source of truth.
+    """
+    svg = (PUBLIC / "favicon.svg").read_text()
+    for size in (16, 32, 48):
+        png = cairosvg.svg2png(bytestring=svg.encode(), output_width=size, output_height=size)
+        (PUBLIC / f"favicon-{size}.png").write_bytes(png)
+        print(f"wrote public/favicon-{size}.png {size}x{size} (vector mark)")
+
+    touch = cairosvg.svg2png(bytestring=svg.encode(), output_width=180, output_height=180)
+    (PUBLIC / "apple-touch-icon.png").write_bytes(touch)
+    print("wrote public/apple-touch-icon.png 180x180 (vector mark)")
+
+    ico_base = Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svg.encode(), output_width=256, output_height=256)))
+    ico_base.save(PUBLIC / "favicon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48)])
+    print("wrote public/favicon.ico [16,32,48] (vector mark)")
+
+
 def make_og(src: Image.Image, mark: Image.Image, faces: dict[str, Path]) -> None:
     """1200x630 social card.
 
@@ -186,13 +208,17 @@ def make_og(src: Image.Image, mark: Image.Image, faces: dict[str, Path]) -> None
     mono_400 = ImageFont.truetype(str(faces["GeistMono-400"]), 19)
 
     title = "opencode-shared-browser"
-    subtitle = "One signed-in Chrome, shared across opencode instances."
+    subtitle = "Several agents. One signed-in Chrome."
     foot = "edrayel/opencode-shared-browser   ·   Apache-2.0"
 
-    mark_w = 340
-    mark_s = mark_rgba.resize((mark_w, round(mark.height * mark_w / mark.width)), Image.LANCZOS)
-    mark_y = 74
-    card.paste(mark_s, ((W - mark_w) // 2, mark_y), mark_s)
+    # Use the current vector mark on the social card as well. The old raster
+    # mark was tied to the retired ring artwork and made the shared card look
+    # like a different product from the browser tab.
+    svg = (PUBLIC / "favicon.svg").read_text()
+    mark_png = cairosvg.svg2png(bytestring=svg.encode(), output_width=340, output_height=340)
+    mark_s = Image.open(io.BytesIO(mark_png)).convert("RGBA")
+    mark_y = 54
+    card.paste(mark_s, ((W - mark_s.width) // 2, mark_y), mark_s)
 
     # Centre each line on its own measured width, so tracking cannot skew it.
     def centred(text: str, font: ImageFont.FreeTypeFont, y: int, fill, tracking=0.0) -> None:
@@ -224,26 +250,10 @@ def main() -> None:
     logo.save(INTERNAL / "logo.png", optimize=True)
     print(f"wrote src/assets/logo.png {logo.size}")
 
-    for size in (48, 180):
-        tile = square_tile(mark, size)
-        name = "apple-touch-icon.png" if size == 180 else f"favicon-{size}.png"
-        tile.save(PUBLIC / name, optimize=True)
-        print(f"wrote public/{name} {tile.size} (detailed raster)")
-
-    # Below ~32px the detailed render is illegible, so the small PNGs are
-    # rasterised from the simplified SVG mark instead. Browsers that understand
-    # SVG use favicon.svg directly; these cover the rest.
-    svg = (PUBLIC / "favicon.svg").read_text()
-    for size in (16, 32):
-        png = cairosvg.svg2png(bytestring=svg.encode(), output_width=size, output_height=size)
-        (PUBLIC / f"favicon-{size}.png").write_bytes(png)
-        print(f"wrote public/favicon-{size}.png {size}x{size} (simplified mark)")
-
-    # Multi-resolution .ico for legacy browsers, from the simplified mark so the
-    # 16px entry stays readable.
-    ico_base = Image.open(io.BytesIO(cairosvg.svg2png(bytestring=svg.encode(), output_width=256, output_height=256)))
-    ico_base.save(PUBLIC / "favicon.ico", format="ICO", sizes=[(16, 16), (32, 32), (48, 48)])
-    print("wrote public/favicon.ico [16,32,48] (simplified mark)")
+    # The shipped tab mark is the bold vector mark. Rasterise every public
+    # icon size from public/favicon.svg so the tab, touch icon, and legacy
+    # .ico cannot drift apart.
+    make_vector_assets()
 
     make_og(src, mark, build_ttf())
 

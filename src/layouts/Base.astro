@@ -9,14 +9,68 @@ import '@fontsource/geist-mono/500.css'
 import '../styles/global.css'
 
 interface Props {
+  /**
+   * Short page title, shown first in the browser tab.
+   * `Base` appends the short brand mark, so pass just the page name,
+   * for example "Install" or "Shared Chrome for opencode agents".
+   */
   title: string
+  /** Search/social description. Keep it factual and under about 155 characters. */
   description: string
 }
 
 const { title, description } = Astro.props
 
+const SITE_NAME = 'opencode-shared-browser'
+const SITE_SHORT_NAME = 'OSB'
 const REPO = 'https://github.com/edrayel/opencode-shared-browser'
-const OG = new URL('/og.png', Astro.site ?? 'https://opencode-shared-browser.dev')
+const SITE_URL = (Astro.site ?? new URL('https://osb.edwardrajah.com')).toString().replace(/\/$/, '')
+const CANONICAL = new URL(Astro.url.pathname, SITE_URL).toString()
+const OG = new URL('/og.png', SITE_URL)
+const fullTitle = title.includes(SITE_SHORT_NAME) ? title : `${title} · ${SITE_SHORT_NAME}`
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'WebSite',
+      '@id': `${SITE_URL}/#website`,
+      name: SITE_NAME,
+      alternateName: 'OSB',
+      url: `${SITE_URL}/`,
+      description:
+        'Run several opencode instances against one signed-in Chrome over CDP, with a guard plugin that stops agents closing each other\u2019s tabs.',
+      inLanguage: 'en',
+      publisher: {
+        '@type': 'Organization',
+        name: 'Edward Rajah',
+        url: 'https://edwardrajah.com',
+      },
+    },
+    {
+      '@type': 'SoftwareApplication',
+      name: SITE_NAME,
+      alternateName: 'OSB',
+      url: `${SITE_URL}/`,
+      description:
+        'Shared signed-in Chrome for concurrent opencode and kilo instances, guarded against browser_close, foreign-tab closes, and resume mistakes.',
+      applicationCategory: 'DeveloperApplication',
+      operatingSystem: 'Linux, macOS',
+      license: 'https://www.apache.org/licenses/LICENSE-2.0',
+      codeRepository: REPO,
+      author: {
+        '@type': 'Person',
+        name: 'Edward Rajah',
+        url: 'https://edwardrajah.com',
+      },
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+    },
+  ],
+}
 ---
 
 <!doctype html>
@@ -27,25 +81,44 @@ const OG = new URL('/og.png', Astro.site ?? 'https://opencode-shared-browser.dev
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
-    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="shortcut icon" href="/favicon.ico" />
-    <title>{title}</title>
+    <link rel="manifest" href="/site.webmanifest" />
+    <title>{fullTitle}</title>
     <meta name="description" content={description} />
+    <meta name="application-name" content={SITE_NAME} />
+    <meta name="apple-mobile-web-app-title" content={SITE_SHORT_NAME} />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
     <!-- Absolute, not Astro.url.pathname: a relative canonical is not valid. -->
-    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    <link rel="canonical" href={CANONICAL} />
 
     <meta property="og:type" content="website" />
-    <meta property="og:title" content={title} />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content={new URL(Astro.url.pathname, Astro.site)} />
+    <meta property="og:url" content={CANONICAL} />
     <meta property="og:image" content={OG} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="opencode-shared-browser. Several agents. One signed-in Chrome."
+    />
+    <meta property="og:locale" content="en_GB" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content={title} />
+    <meta name="twitter:title" content={fullTitle} />
     <meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={OG} />
+    <meta
+      name="twitter:image:alt"
+      content="opencode-shared-browser. Several agents. One signed-in Chrome."
+    />
 
-    <meta name="theme-color" content="#000000" />
-    <meta property="og:site_name" content="opencode-shared-browser" />
+    <meta name="theme-color" content="#000000" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="dark" />
+    <script type="application/ld+json" set:html={JSON.stringify(structuredData)} />
   </head>
   <body class="min-h-dvh bg-canvas text-fg antialiased">
     <a
@@ -53,20 +126,22 @@ const OG = new URL('/og.png', Astro.site ?? 'https://opencode-shared-browser.dev
       class="sr-only focus:not-sr-only focus:absolute focus:top-3 focus:left-3 focus:z-50 focus:border focus:border-line-strong focus:bg-surface-1 focus:px-3 focus:py-2 focus:text-sm"
       >Skip to content</a
     >
-    <!-- The wordmark is too long to share a 375px line with the nav, so it is
-         dropped below md rather than allowed to wrap into it. -->
+    <!-- The mark carries the identity at header size. The full terminal
+         wordmark only appears when there is room for it without crowding
+         the navigation on a 375px phone. -->
     <header class="shell flex h-16 items-center justify-between rule">
       <a
         href="/"
-        class="hidden shrink-0 items-center gap-2.5 font-mono text-sm font-medium tracking-tight md:flex"
+        class="flex shrink-0 items-center gap-2.5 font-mono text-sm font-medium tracking-tight"
+        aria-label="opencode-shared-browser home"
       >
-        <span class="text-fg-muted">~/bin</span>
-        <span class="text-fg-subtle">/</span>
-        <span>chrome-cdp-profile</span>
-      </a>
-      <a href="/" class="flex items-center gap-2 font-mono text-sm font-medium md:hidden">
-        <img src="/favicon.svg" alt="" width="20" height="20" />
-        <span>osb</span>
+        <img src="/favicon.svg" alt="" width="28" height="28" class="shrink-0" />
+        <span class="hidden md:inline">
+          <span class="text-fg-muted">~/bin</span>
+          <span class="text-fg-subtle">/</span>
+          <span>chrome-cdp-profile</span>
+        </span>
+        <span class="md:hidden">osb</span>
       </a>
       <nav class="flex shrink-0 items-center gap-4 text-sm sm:gap-6">
         <a href="/docs/install/" class="text-fg-muted hover:text-fg">Install</a>

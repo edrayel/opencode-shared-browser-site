@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>opencode-shared-browser design system</title>
+    <link rel="stylesheet" href="../../dist/_astro/Base.CCrZ5NH5.css" />
+    <style>
+      .swatch { min-height: 7rem; display: flex; align-items: end; padding: .75rem; }
+      .token-name { font-family: var(--font-mono); font-size: .75rem; }
+    </style>
+  </head>
+  <body class="bg-canvas text-fg antialiased">
+    <main class="shell py-12">
+      <header class="rule flex flex-wrap items-start justify-between gap-6 border-t border-line pt-8">
+        <div>
+          <p class="font-mono text-xs tracking-wide text-fg-subtle uppercase">Design system</p>
+          <h1 class="mt-3 text-5xl">opencode-shared-browser</h1>
+          <p class="mt-3 max-w-xl">Geist tokens, dark by default, verdict colours reserved for guard decisions.</p>
+        </div>
+        <img src="../../public/logo.svg" alt="opencode-shared-browser logo" width="112" height="90" />
+      </header>
+
+      <section class="rule mt-12 border-t border-line pt-8">
+        <h2>Colour</h2>
+        <div class="mt-6 grid gap-px border border-line bg-line sm:grid-cols-3 lg:grid-cols-4">
+          <div class="swatch bg-canvas text-fg"><span class="token-name">canvas<br />oklch(0 0 0)</span></div>
+          <div class="swatch bg-surface-1 text-fg"><span class="token-name">surface-1<br />oklch(0.145 0 0)</span></div>
+          <div class="swatch bg-surface-2 text-fg"><span class="token-name">surface-2<br />oklch(0.205 0 0)</span></div>
+          <div class="swatch bg-surface-3 text-fg"><span class="token-name">surface-3<br />oklch(0.255 0 0)</span></div>
+          <div class="swatch bg-fg text-canvas"><span class="token-name">fg<br />oklch(1 0 0)</span></div>
+          <div class="swatch bg-line text-fg"><span class="token-name">line<br />oklch(0.255 0 0)</span></div>
+          <div class="swatch bg-allow text-canvas"><span class="token-name">allow<br />oklch(0.72 0.17 150)</span></div>
+          <div class="swatch bg-deny text-canvas"><span class="token-name">deny<br />oklch(0.78 0.16 75)</span></div>
+        </div>
+      </section>
+
+      <section class="rule mt-12 border-t border-line pt-8">
+        <h2>Typography</h2>
+        <div class="mt-6 space-y-6">
+          <div><p class="font-mono text-xs text-fg-subtle">DISPLAY / H1</p><p class="mt-2 text-5xl font-semibold tracking-tight text-fg">Several agents. One signed-in Chrome.</p></div>
+          <div><p class="font-mono text-xs text-fg-subtle">BODY / BASE</p><p class="mt-2 max-w-2xl">Body copy stays at the Geist base size with a measure that is easy to scan on a phone and comfortable on a desktop.</p></div>
+          <div><p class="font-mono text-xs text-fg-subtle">MONO / DATA</p><p class="mt-2 font-mono text-sm text-fg">browser_close · DENY · session=ses_A</p></div>
+        </div>
+      </section>
+
+      <section class="rule mt-12 border-t border-line pt-8">
+        <h2>Actions and verdicts</h2>
+        <div class="mt-6 flex flex-wrap items-center gap-3">
+          <span class="bg-fg px-5 py-2.5 font-medium text-canvas">Install</span>
+          <span class="border border-line-strong px-5 py-2.5 font-medium text-fg">Source on GitHub</span>
+          <span class="font-mono text-xs font-medium tracking-wide text-allow uppercase">Allow</span>
+          <span class="font-mono text-xs font-medium tracking-wide text-deny uppercase">Deny</span>
+        </div>
+      </section>
+
+      <section class="rule mt-12 border-t border-line pt-8">
+        <h2>Brand mark</h2>
+        <div class="mt-6 flex flex-wrap items-center gap-8">
+          <img src="../../public/favicon.svg" alt="" width="64" height="64" />
+          <img src="../../public/favicon.svg" alt="" width="32" height="32" />
+          <img src="../../public/favicon.svg" alt="" width="16" height="16" />
+          <p class="max-w-md text-sm">Two overlapping windows joined by a guard seal. The vector file is the source; PNG, ICO, touch icon, and OG assets are generated from it.</p>
+        </div>
+      </section>
+    </main>
+  </body>
+</html>
