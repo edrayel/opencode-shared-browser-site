@@ -10,97 +10,135 @@ import Callout from '../../components/Callout.astro'
   description="Known limitations of sharing one browser across opencode instances, including two that are inherent and cannot be guarded away."
 >
   <p>
-    Listed here rather than buried. Two of these are inherent to sharing one
-    browser process and no amount of guarding removes them — you are trading
-    isolation for a shared session, and it is worth knowing the price.
+    This page exists because the limits matter more on a tool like this than
+    most of the features do. Sharing one browser means sharing everything in
+    it. The guard can stop agents from closing each other's tabs. It cannot
+    unshare the session underneath. Read the first two items before you point
+    an agent at a real account.
   </p>
 
-  <h2>Inherent to sharing</h2>
+  <h2>What sharing inherently costs</h2>
 
   <h3>Storage is one bucket</h3>
   <p>
-    Cookies, <code>localStorage</code> and IndexedDB are shared across every
-    instance attached to the browser. Two instances on the same origin will
-    clobber each other's state. This was measured, not assumed:
+    Cookies, <code>localStorage</code> and IndexedDB belong to the browser,
+    not to whichever agent happens to be looking at a page. If instance A
+    logs into your staging app and instance B opens the same origin, B is
+    signed in too, writing the same keys, stepping on the same state.
   </p>
+  <p>We checked this instead of assuming it:</p>
   <div class="not-prose my-5">
     <Callout label="measured" tone="measured">
-      Two independent CDP clients each opened a tab. Both reported all tabs, and a
-      value one wrote in <code>font-mono text-xs">localStorage</code> was readable
-      by the other on the same origin.
+      Two independent CDP clients, three tabs open between them. Both clients
+      listed all three tabs. A value written into
+      <code class="font-mono text-xs">localStorage</code> by one client was
+      readable from the other on the same origin seconds later.
     </Callout>
   </div>
   <p>
-    Unrelated domains are unaffected in practice — the clash needs the same
-    origin. But same-origin concurrency is genuinely unsafe, and no guard
-    arbitrates storage writes.
+    Different origins do not interfere in practice. Same-origin work does,
+    and no plugin can arbitrate that without controlling every write. Run
+    agents on different sites, or accept that same-site agents will collide
+    in ways that look like flaky app bugs.
   </p>
 
   <h3>The profile has real credentials</h3>
   <p>
-    Every attached instance can act as you: read mail, send as your account,
-    authenticate anywhere you are signed in. This is the point of the tool and
-    also its risk.
+    Every attached instance can act as you. It can read your mail, open your
+    admin consoles, approve whatever two-factor prompt is waiting. That
+    access is the reason the tool exists. It is also the risk, and it does
+    not diminish because the agent meant well.
   </p>
   <ul>
-    <li>Use a <strong>dedicated profile</strong>, not your daily browser profile.</li>
+    <li>Use a <strong>dedicated profile</strong>, not the one you browse with daily.</li>
     <li>
-      Be deliberate about which repos get an agent with browser access. An agent
-      running untrusted code is an agent holding your credentials.
+      Think about which repositories get an agent with browser access. An
+      agent running untrusted code is an agent holding your session.
     </li>
-    <li>Remember the same applies to any tool with network or shell access.</li>
+    <li>
+      The same applies to any tool with a shell or a network socket attached.
+      The browser is not special here, it is just the most valuable target.
+    </li>
   </ul>
 
-  <h2>Guard limitations</h2>
+  <h2>What the guard cannot do</h2>
 
   <h3>A blank tab mid-navigation is closable</h3>
   <p>
-    <code>about:blank</code> is treated as inert, because the browser always keeps
-    one seed blank tab that no session claims — counting it as foreign would deny
-    every close permanently, which would make the guard useless.
+    <code>about:blank</code> counts as inert. It has to. Chrome keeps a seed
+    blank tab open permanently, no session claims it, and treating it as
+    foreign would block every close from the first minute.
   </p>
   <p>
-    The cost: if another instance is mid-navigation, its tab can briefly read as
-    <code>about:blank</code> and become closable. The window is narrow, but it is
-    real, and the guard cannot distinguish "seed tab" from "navigating tab".
+    The cost is a real one. A tab that another instance has just opened and
+    is still navigating away from also reads as <code>about:blank</code> for
+    a moment. In that moment the guard cannot tell the seed tab from your
+    colleague's freshly opened one. The window is narrow. It is not zero.
   </p>
 
-  <h3>Same-URL tabs are indistinguishable</h3>
+  <h3>Same-URL tabs are counted, not identified</h3>
   <p>
-    Ownership is tracked by URL, not by target id. Two tabs on the identical URL
-    cannot be told apart, so a same-site instance could have its tab closed. In
-    practice this needs two agents on the exact same page at once.
+    Ownership is tracked by URL, with counts. If you and another instance
+    both open the same page, the guard knows there are two tabs and that you
+    hold one claim. It closes nothing while the other tab is still open,
+    which fails safe. What it cannot do is point at your specific tab, because
+    <code>browser_tabs close</code> accepts an index and nothing else, and
+    the index does not mean the same thing in the MCP and in CDP.
   </p>
-
-  <h3>Closes are denied while any foreign tab exists</h3>
   <p>
-    This is the guard working as intended, but it is also a real limit on
-    convenience: if another instance is active, you cannot close anything at all,
-    including your own tabs. Tidy up when you are alone.
+    In practice you feel this as closes being refused when another agent is
+    on the same site. Leave the tabs open. Tidy up later, alone.
   </p>
 
-  <h2>Operational</h2>
+  <h3>Closes stop entirely while a foreign tab exists</h3>
+  <p>
+    This one frustrates people the first time they meet it. Your own tab is
+    right there, you opened it, why can't you close it? Because proving that
+    particular tab would be the one to die requires trusting an ordering that
+    we measured to be wrong. The guard would rather be annoying than wrong
+    about whose work gets destroyed.
+  </p>
+
+  <h2>Operating realities</h2>
 
   <h3>One browser, one process</h3>
   <p>
-    If the shared browser is not running, every attached instance fails with a
-    connection error until it is back. The wrapper starts it automatically on the
-    next MCP spawn, but opencode does not retry an MCP that failed during startup —
-    a restart is needed for the tools to reappear.
+    If Chrome is not running, every attached instance errors until it is
+    back. The wrapper starts it on the next MCP spawn, which covers most
+    cases. The awkward one is startup order: opencode does not retry an MCP
+    server that failed while it was booting, so tools that were missing at
+    launch stay missing until opencode restarts, even though Chrome is fine
+    by then.
   </p>
 
-  <h3>Linux and macOS only</h3>
+  <h3>After a crash, rebind before you work</h3>
   <p>
-    The launcher shells out to POSIX tools and passes
-    <code>--no-sandbox</code>, which is not something to ship to untrusted
-    desktops. It is intended for your own machine.
+    A restarted MCP client adopts the first tab it finds. Sometimes that is
+    the seed blank. Sometimes it is the tab another agent was happily using.
+    Claims persist on disk and rehydrate, and <code>select</code> rebinds you
+    to your tab, but neither happens by itself. Run <code>list</code>, select
+    yours, snapshot to confirm. Thirty seconds of ceremony beats an hour of
+    untangling work done in the wrong tab.
+  </p>
+  <p>
+    If Chrome itself died, the tabs are gone with it. The launcher clears
+    saved sessions on purpose, because restored tabs arrive unowned and block
+    every close. You start again from one blank tab.
   </p>
 
-  <h3>Browser cache coupling</h3>
+  <h3>Linux and macOS</h3>
   <p>
-    The launcher resolves the newest full Chromium in
-    <code>~/.cache/ms-playwright</code> at launch. Upgrading Playwright can
-    therefore change which binary runs. If the MCP's own bundled revision differs
-    from what is in the cache, pass <code>--executable-path</code> explicitly.
+    The launcher is POSIX shell through and through. It was written for one
+    developer machine and it shows. Windows users would need to port the
+    scripts before anything here helps them.
+  </p>
+
+  <h3>The Chromium under the wrapper moves</h3>
+  <p>
+    The launcher finds the newest Chromium in
+    <code>~/.cache/ms-playwright</code> each time it starts. Upgrade
+    Playwright in some project and the shared browser may quietly start
+    running a different build next time. Usually harmless. Worth knowing
+    before you debug a version-specific oddity at midnight.
   </p>
 </Docs>

@@ -7,12 +7,24 @@ import CodeBlock from '../../components/CodeBlock.astro'
 
 <Docs
   title="Install"
-  description="Install opencode-shared-browser: clone the repo, link the launcher and wrapper, register the guard plugin, and point the Playwright MCP at it."
+  description="Install opencode-shared-browser: one-step installer wires opencode v2 and kilo configs, or wire it manually with the directory plugin and native MCP shapes."
 >
   <p>
-    Three pieces: a launcher that owns the browser, a wrapper the Playwright MCP
-    invokes, and a plugin that guards tab ownership. The order below matters only
-    for the last step — the browser itself no longer has to be running first.
+    There are three moving parts. A launcher owns the Chrome process. A
+    wrapper stands in for the Playwright MCP binary in your config. And a
+    guard plugin, loaded by the host, watches tool calls. The browser does
+    not need to be running before you start opencode. The wrapper starts it
+    when the port is dead, which turned out to matter more than expected:
+    an MCP that fails during startup stays dead for the whole session,
+    browser or no browser.
+  </p>
+  <p>
+    One wrinkle before the steps. OpenCode v2 and kilo want different config
+    shapes now. V2 loads plugins from directories and uses native MCP shapes
+    (<code>disabled</code>, a timeout <em>object</em>). Kilo, a fork that has
+    not followed, still uses the v1 file-in-<code>plugin</code> array and a
+    flat numeric timeout with <code>enabled</code>. The installer writes the
+    right shape for each host. If you wire by hand, copy the matching block.
   </p>
 
   <h2>1. One-step install (recommended)</h2>
@@ -21,42 +33,92 @@ import CodeBlock from '../../components/CodeBlock.astro'
 ~/dev/opencode-shared-browser/bin/install.sh`}
   />
   <p>
-    The installer deploys the launcher, MCP wrapper, idle watchdog and guard plugin,
-    then wires both <code>~/.config/opencode/opencode.jsonc</code> and
-    <code>~/.config/kilo/kilo.jsonc</code> (enabling the Playwright MCP in each).
+    This copies the launcher, wrapper, idle watchdog and guard into place,
+    patches <code>~/.config/opencode/opencode.jsonc</code> and
+    <code>~/.config/kilo/kilo.jsonc</code>, enables the Playwright MCP in
+    both, and installs the AppArmor profile that lets Chromium run its
+    sandbox on Ubuntu. It asks for no sudo password unless one is genuinely
+    available without prompting. <code>--dry-run</code> shows every change
+    first. <code>--start</code> brings the browser up at the end.
   </p>
 
   <h2>1b. Manual install</h2>
+  <p>
+    If you would rather see exactly what lands where:
+  </p>
   <CodeBlock
     code={`git clone https://github.com/edrayel/opencode-shared-browser ~/dev/opencode-shared-browser
-cp ~/dev/opencode-shared-browser/bin/chrome-cdp-profile ~/bin/
-cp ~/dev/opencode-shared-browser/bin/playwright-mcp-chromium-safe ~/bin/
-cp ~/dev/opencode-shared-browser/bin/chrome-cdp-idle-watchdog ~/bin/
-cp ~/dev/opencode-shared-browser/plugins/browser-guard.ts ~/.config/opencode/plugins/
-cp ~/dev/opencode-shared-browser/plugins/browser-guard.ts ~/.config/kilo/plugins/
+cp bin/chrome-cdp-profile bin/playwright-mcp-chromium-safe bin/chrome-cdp-idle-watchdog bin/_osb-config.mjs ~/bin/
+# opencode v2: directory plugin (configured file paths are skipped by the loader)
+mkdir -p ~/.config/opencode/plugins/browser-guard
+cp plugins/browser-guard.ts ~/.config/opencode/plugins/browser-guard/index.ts
+# kilo: standalone file, as before
+cp plugins/browser-guard.ts ~/.config/kilo/plugins/
 chmod +x ~/bin/chrome-cdp-profile ~/bin/playwright-mcp-chromium-safe ~/bin/chrome-cdp-idle-watchdog`}
   />
+  <p>
+    The directory form is not a preference. The v2 loader logs a warning and
+    skips configured paths that point at files ("configured plugin path must
+    be a directory"). Standalone files under <code>plugins/</code> still
+    auto-load, which is why the installer deletes the old standalone copy:
+    leaving both loads the guard twice and double-denies with different
+    logs. Pick one form per host.
+  </p>
 
   <h2>2. Register the plugin</h2>
   <p>
-    Add it to the <code>plugin</code> array in <code>~/.config/opencode/opencode.jsonc</code>
-    and <code>~/.config/kilo/kilo.jsonc</code>:
+    On opencode v2 the installer adds the directory to the
+    <code>plugins</code> array. Auto-discovery would find it anyway under
+    <code>~/.config/opencode/plugins/</code>, but an explicit entry makes
+    <code>opencode plugin list</code> honest about what is loaded:
+  </p>
+  <CodeBlock
+    lang="json"
+    code={`"plugins": [
+  "/home/you/.config/opencode/plugins/browser-guard"
+]`}
+  />
+  <p>
+    On kilo it stays where it always was, in the <code>plugin</code> array of
+    <code>~/.config/kilo/kilo.jsonc</code>:
   </p>
   <CodeBlock
     lang="json"
     code={`"plugin": [
-  "opencode-supermemory@2.0.15",
-  "/home/you/.config/opencode/plugins/browser-guard.ts"
+  "/home/you/.config/kilo/plugins/browser-guard.ts"
 ]`}
   />
 
   <h2>3. Point the MCP at the wrapper</h2>
   <p>
-    Replace the <code>playwright</code> entry's command. The wrapper passes
-    <code>--cdp-endpoint</code>, and deliberately does not pass
+    Two flags go out, one family stays home. The wrapper passes
+    <code>--cdp-endpoint</code> so the MCP attaches to the shared Chrome, and
+    <code>--shared-browser-context</code> so Playwright itself refuses
+    <code>browser_close</code> even when the guard plugin is not loaded. It
+    deliberately does <strong>not</strong> pass
     <code>--executable-path</code>, <code>--isolated</code>,
-    <code>--user-data-dir</code> or <code>--no-sandbox</code>: in CDP mode the MCP
-    never launches a browser, so those do not apply.
+    <code>--user-data-dir</code> or <code>--no-sandbox</code>. In CDP mode the
+    MCP launches nothing. Those flags configure a launcher, and the launcher
+    here is <code>chrome-cdp-profile</code>.
+  </p>
+  <p>
+    V2 config, with the native timeout object and port/profile pinned through
+    <code>environment</code> so every instance agrees on the same browser:
+  </p>
+  <CodeBlock
+    lang="json"
+    code={`"playwright": {
+  "type": "local",
+  "timeout": { "startup": 30000, "catalog": 30000, "execution": 30000 },
+  "command": ["/home/you/bin/playwright-mcp-chromium-safe"],
+  "environment": {
+    "PLAYWRIGHT_MCP_CDP_PORT": "9222",
+    "PLAYWRIGHT_MCP_PROFILE": "/home/you/.config/google-chrome-for-testing"
+  }
+}`}
+  />
+  <p>
+    Kilo config, unchanged from v1: flat timeout, <code>enabled: true</code>.
   </p>
   <CodeBlock
     lang="json"
@@ -67,32 +129,46 @@ chmod +x ~/bin/chrome-cdp-profile ~/bin/playwright-mcp-chromium-safe ~/bin/chrom
   "enabled": true
 }`}
   />
+  <p>
+    One v2 trap worth naming: a legacy entry carrying only
+    <code>"enabled": false</code> and no <code>type</code> gets omitted by the
+    v2 config normaliser with a diagnostic most people never see. If the
+    tools are simply absent one morning, check for that first.
+  </p>
 
   <h2>4. Start the browser</h2>
   <p>
-    Optional but worth doing, so the first tool call is not waiting on a Chrome
-    launch. If the port is dead when opencode starts, the wrapper starts the
-    browser itself.
+    Optional, and worth doing once by hand so the first tool call is not
+    waiting on a Chrome launch:
   </p>
   <CodeBlock code={`$ ~/bin/chrome-cdp-profile
 chrome-cdp-profile: up on 9222 (profile ~/.config/google-chrome-for-testing)`} />
+  <p>
+    The launcher is idempotent. Running it while Chrome is up prints
+    "already listening" and leaves everything alone, which is the only sane
+    behaviour for a script three different code paths might invoke.
+  </p>
 
   <h2>Signing in</h2>
   <p>
-    Point the profile at whatever Chrome holds your sessions. By default the
-    launcher uses a Chrome for Testing profile at
-    <code>~/.config/google-chrome-for-testing</code>. Open it once by hand, sign
-    in, and close it properly — see below.
+    The default profile is a Chrome for Testing one at
+    <code>~/.config/google-chrome-for-testing</code>. Open it once, sign into
+    whatever you need signed into, close it cleanly (next section), and the
+    instances inherit that session from then on.
   </p>
   <p>
-    Use a <strong>dedicated profile</strong>, not your daily browser profile.
-    Every opencode instance attached over CDP can act as you.
+    Use a <strong>dedicated profile</strong>. Not your daily driver. Every
+    instance attached over CDP can act as you, read your mail included. A
+    throwaway profile you sign into deliberately is a tool. Your real
+    profile shared with three autonomous agents is an incident waiting for a
+    timestamp.
   </p>
 
   <h2>Stopping cleanly</h2>
   <p>
-    <code>--stop</code> sends CDP <code>Browser.close</code> rather than a signal.
-    This matters more than it sounds:
+    <code>--stop</code> asks Chrome to close itself over CDP
+    (<code>Browser.close</code>) instead of killing the process. The
+    difference sounds pedantic until you have lived with the alternative:
   </p>
   <CodeBlock
     lang="text"
@@ -100,23 +176,23 @@ chrome-cdp-profile: up on 9222 (profile ~/.config/google-chrome-for-testing)`} /
 $ ~/bin/chrome-cdp-profile --stop                # records a clean exit`}
   />
   <p>
-    A SIGTERM kill leaves <code>exit_type</code> unset in the profile, which
-    Chrome reads as a crash and answers by restoring the previous session —
-    regardless of flags. That is how yesterday's tabs come back as unowned tabs
-    that block every close.
-  </p>
-  <p>
-    Also note that <code>pkill -f "remote-debugging-port=9222"</code> matches its
-    own invoking shell and kills it. Use a bracket pattern if you must:
-    <code>pkill -f '[r]emote-debugging-port=9222'</code>.
+    SIGTERM leaves <code>exit_type</code> unset in the profile. Chrome reads
+    that as a crash on next start and restores the previous session, flags
+    be damned. Yesterday's tabs reappear unowned, and since unowned real
+    tabs block every close, the guard spends the morning refusing things
+    for archaeology. (From inside an agent session the guard now denies
+    these kills outright. From your own terminal, use the bracket trick:
+    <code>pkill -f '[r]emote-debugging-port=9222'</code>, because the plain
+    pattern matches the shell running it and takes that down too.)
   </p>
 
   <h2>Uninstalling</h2>
   <CodeBlock code={`~/dev/opencode-shared-browser/bin/uninstall.sh`} />
   <p>
-    Stops the browser cleanly and removes the installed binaries and guard plugins.
-    Config entries are left intact unless
-    <code>PLAYWRIGHT_UNINSTALL_PURGE_CONFIG=1</code> is set.
+    Stops the browser, removes the binaries and both guard copies, and
+    leaves your config entries alone so a reinstall is painless. Set
+    <code>PLAYWRIGHT_UNINSTALL_PURGE_CONFIG=1</code> if you also want the
+    Playwright entries and plugin arrays reset to defaults.
   </p>
 
   <h2>Verifying</h2>
@@ -126,8 +202,9 @@ $ ~/bin/chrome-cdp-profile --stop                # records a clean exit`}
 $ tail ~/.local/share/opencode/mcp-logs/browser-guard.log`}
   />
   <p>
-    Guard decisions are appended to the log, so you can see exactly what was
-    allowed and why something was denied.
+    The log tail is the fastest way to confirm the guard is actually loaded
+    and judging calls. No new lines after a close attempt means the plugin
+    is not running, whatever the config claims.
   </p>
 
   <h2>Environment variables</h2>
@@ -136,34 +213,46 @@ $ tail ~/.local/share/opencode/mcp-logs/browser-guard.log`}
       <tr><th>Variable</th><th>Default</th><th>Purpose</th></tr>
     </thead>
     <tbody>
-      <tr><td><code>PLAYWRIGHT_MCP_CDP_PORT</code></td><td>9222</td><td>Used by all three</td></tr>
-      <tr><td><code>PLAYWRIGHT_MCP_PROFILE</code></td><td>~/.config/google-chrome-for-testing</td><td>Launcher, wrapper</td></tr>
-      <tr><td><code>PLAYWRIGHT_MCP_MODE</code></td><td>cdp</td><td>Set to <code>local</code> to launch a browser instead of attaching</td></tr>
+      <tr><td><code>PLAYWRIGHT_MCP_CDP_PORT</code></td><td>9222</td><td>Used by all three pieces</td></tr>
+      <tr><td><code>PLAYWRIGHT_MCP_PROFILE</code></td><td>~/.config/google-chrome-for-testing</td><td>Launcher and wrapper</td></tr>
+      <tr><td><code>PLAYWRIGHT_MCP_MODE</code></td><td>cdp</td><td><code>local</code> launches a browser instead of attaching (single-instance only)</td></tr>
       <tr><td><code>PLAYWRIGHT_MCP_LAUNCHER</code></td><td>~/bin/chrome-cdp-profile</td><td>Wrapper's fallback when the port is dead</td></tr>
-      <tr><td><code>BROWSER_GUARD_TTL_MS</code></td><td>900000</td><td>How long a tab claim stays valid</td></tr>
+      <tr><td><code>BROWSER_GUARD_TTL_MS</code></td><td>900000</td><td>Claim lifetime. Persisted claims rehydrate within it after a restart</td></tr>
       <tr><td><code>PLAYWRIGHT_BROWSERS_PATH</code></td><td>~/.cache/ms-playwright</td><td>Where Chromium is resolved from</td></tr>
-      <tr><td><code>PLAYWRIGHT_IDLE_TTL_MS</code></td><td>900000</td><td>Idle time before Chrome is stopped</td></tr>
+      <tr><td><code>PLAYWRIGHT_IDLE_TTL_MS</code></td><td>900000</td><td>How idle Chrome gets before the watchdog stops it. <code>0</code> disables</td></tr>
       <tr><td><code>PLAYWRIGHT_IDLE_POLL_MS</code></td><td>30000</td><td>Watchdog poll interval</td></tr>
     </tbody>
   </table>
 
   <h2>Troubleshooting</h2>
   <p>
-    <strong>The MCP reports no browser on 9222.</strong> It tried to start one
-    and failed. Usually a stale profile lock or a missing Chromium build — run
-    the launcher by hand to see the real error.
+    <strong>The MCP reports no browser on 9222.</strong> The wrapper tried to
+    start one and could not. Run <code>~/bin/chrome-cdp-profile</code> by
+    hand and read the actual error; it is usually a stale profile lock or a
+    missing Chromium build, and neither fixes itself.
   </p>
   <p>
-    <strong>No browser tools in the session at all.</strong> opencode drops an
-    MCP that failed during startup, so the tools stay missing until it restarts.
-    The reason is in the MCP log; search for <code>FATAL</code>.
+    <strong>No browser tools in the session at all.</strong> opencode drops
+    an MCP that failed at startup and does not retry it, so a Chrome started
+    five minutes later changes nothing until opencode restarts. The reason
+    is logged; search the MCP log for <code>FATAL</code>. On v2, also check
+    the entry shape mentioned above.
   </p>
   <p>
-    <strong>Chromium exits with "No usable sandbox".</strong> Ubuntu 23.10 and
-    later restrict unprivileged user namespaces via AppArmor. Install the shipped
-    profile (<code>/etc/apparmor.d/playwright-chromium</code>) and reload it:
+    <strong>The guard is not in the active plugin list (v2).</strong>
+    Configured file paths are skipped with a warning in the server log. Use
+    the directory form, or delete the config entry and rely on
+    auto-discovery. Having both a standalone file and a directory entry
+    loads the guard twice.
+  </p>
+  <p>
+    <strong>"No usable sandbox" from Chromium.</strong> Ubuntu 23.10+
+    restricts unprivileged user namespaces through AppArmor. The shipped
+    profile (<code>/etc/apparmor.d/playwright-chromium</code>) grants them
+    back to the Playwright binary. The installer templates your
+    <code>$HOME</code> into it and reloads it; by hand:
     <code>sudo apparmor_parser -r /etc/apparmor.d/playwright-chromium</code>.
-    If sandbox is still unavailable, add <code>--no-sandbox</code> back to the
-    launcher.
+    No AppArmor on your system at all? Add <code>--no-sandbox</code> to the
+    launcher and accept the weaker isolation.
   </p>
 </Docs>

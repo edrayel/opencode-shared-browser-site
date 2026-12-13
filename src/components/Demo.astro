@@ -1,0 +1,181 @@
+---
+// Copyright 2026 Edward Rajah
+// SPDX-License-Identifier: Apache-2.0
+
+/**
+ * Stepped simulation of the guard's core scenario: three instances, one
+ * browser, everybody tries to close a tab at once. This is the race the
+ * test suite runs for real (test/race-harness.ts); here it is staged so a
+ * visitor can watch the decision happen. Vanilla JS, no framework. Honours
+ * prefers-reduced-motion by rendering the final state without animation.
+ */
+
+const steps = [
+  {
+    caption: 'Three instances attach to one Chrome. Each opens its own tab.',
+    lines: [
+      { who: 'A', text: 'browser_tabs new  →  pricing.html' },
+      { who: 'B', text: 'browser_tabs new  →  contact.html' },
+      { who: 'C', text: 'browser_tabs new  →  about.html' },
+    ],
+  },
+  {
+    caption: 'Each instance, finishing its task, tries to tidy up by closing a tab.',
+    lines: [
+      { who: 'A', text: 'browser_tabs close index=0' },
+      { who: 'B', text: 'browser_tabs close index=1' },
+      { who: 'C', text: 'browser_tabs close index=2' },
+    ],
+  },
+  {
+    caption: 'The guard refuses all three. Foreign tabs are present, and the index cannot be trusted to name the right one.',
+    lines: [
+      { who: '!', text: 'DENY close: 2 foreign tab(s) present  session=ses_A' },
+      { who: '!', text: 'DENY close: 2 foreign tab(s) present  session=ses_B' },
+      { who: '!', text: 'DENY close: 2 foreign tab(s) present  session=ses_C' },
+    ],
+    verdict: 'deny',
+  },
+  {
+    caption: 'Result after the race: every tab survived, and the browser is still up for the next task.',
+    lines: [
+      { who: '✓', text: 'tabs 1 → 4, zero destroyed. Chrome still serving all three.' },
+    ],
+    verdict: 'allow',
+  },
+]
+---
+
+<figure class="border border-line bg-surface-1" data-demo>
+  <figcaption class="rule flex flex-wrap items-center justify-between gap-2 px-4 py-2 font-mono text-xs text-fg-subtle">
+    <span>three instances race to close, staged from the real suite</span>
+    <span data-demo-count>step 0 / {steps.length}</span>
+  </figcaption>
+
+  <div class="min-h-56 px-4 py-4 font-mono text-sm leading-relaxed" data-demo-body aria-live="polite">
+    <p class="text-fg-subtle">Press play. Each step is what the guard actually does.</p>
+  </div>
+
+  <div class="rule px-4 py-3">
+    <p class="text-sm text-fg-muted" data-demo-caption>
+      Three opencode instances, one signed-in Chrome, zero tabs harmed. The suite
+      runs this exact race against a real browser: 28 checks, and a run only
+      passes if no tab was destroyed along the way.
+    </p>
+    <div class="mt-3 flex flex-wrap items-center gap-3">
+      <button
+        type="button"
+        data-demo-play
+        class="bg-fg px-4 py-2 text-sm font-medium text-canvas transition-opacity hover:opacity-85"
+      >
+        Play the race
+      </button>
+      <button
+        type="button"
+        data-demo-reset
+        class="border border-line-strong px-4 py-2 text-sm font-medium text-fg transition-colors hover:bg-surface-1"
+        disabled
+      >
+        Reset
+      </button>
+      <span class="font-mono text-xs text-fg-subtle" data-demo-status></span>
+    </div>
+  </div>
+</figure>
+
+<script define:vars={{ steps }}>
+  const root = document.querySelector('[data-demo]')
+  if (root) {
+    const body = root.querySelector('[data-demo-body]')
+    const caption = root.querySelector('[data-demo-caption]')
+    const count = root.querySelector('[data-demo-count]')
+    const status = root.querySelector('[data-demo-status]')
+    const playBtn = root.querySelector('[data-demo-play]')
+    const resetBtn = root.querySelector('[data-demo-reset]')
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+
+    const initialCaption = caption.textContent
+    let stepIndex = 0
+    let timer = null
+
+    function lineEl(line) {
+      const p = document.createElement('p')
+      const who = document.createElement('span')
+      who.className =
+        line.who === '!'
+          ? 'mr-3 font-medium text-deny'
+          : line.who === '✓'
+            ? 'mr-3 font-medium text-allow'
+            : 'mr-3 text-fg-subtle'
+      who.textContent = line.who
+      const text = document.createElement('span')
+      text.className = line.who === '!' ? 'text-deny' : line.who === '✓' ? 'text-fg' : 'text-fg'
+      text.textContent = line.text
+      p.append(who, text)
+      if (!reduced) {
+        p.style.opacity = '0'
+        who.animate(
+          [{ opacity: 0 }, { opacity: 1 }],
+          { duration: 220, easing: 'ease-out', fill: 'forwards' },
+        )
+        text.animate(
+          [{ opacity: 0 }, { opacity: 1 }],
+          { duration: 220, delay: 60, easing: 'ease-out', fill: 'forwards' },
+        )
+      }
+      return p
+    }
+
+    function renderStep(i) {
+      const step = steps[i]
+      body.replaceChildren()
+      for (const line of step.lines) body.append(lineEl(line))
+      caption.textContent = step.caption
+      count.textContent = `step ${i + 1} / ${steps.length}`
+      if (step.verdict === 'deny') status.textContent = 'verdict: deny ×3, tabs survive'
+      else if (step.verdict === 'allow') status.textContent = 'verdict: browser intact'
+    }
+
+    function reset() {
+      if (timer) {
+        clearTimeout(timer)
+        timer = null
+      }
+      stepIndex = 0
+      body.replaceChildren()
+      const p = document.createElement('p')
+      p.className = 'text-fg-subtle'
+      p.textContent = 'Press play. Each step is what the guard actually does.'
+      body.append(p)
+      caption.textContent = initialCaption
+      count.textContent = `step 0 / ${steps.length}`
+      status.textContent = ''
+      playBtn.disabled = false
+      playBtn.textContent = 'Play the race'
+      resetBtn.disabled = true
+    }
+
+    function advance() {
+      if (stepIndex >= steps.length) {
+        playBtn.disabled = false
+        playBtn.textContent = 'Play again'
+        resetBtn.disabled = false
+        return
+      }
+      renderStep(stepIndex)
+      stepIndex += 1
+      playBtn.disabled = true
+      playBtn.textContent = 'Playing…'
+      resetBtn.disabled = false
+      timer = setTimeout(advance, reduced ? 400 : 1500)
+    }
+
+    playBtn.addEventListener('click', () => {
+      if (timer) clearTimeout(timer)
+      stepIndex = 0
+      body.replaceChildren()
+      advance()
+    })
+    resetBtn.addEventListener('click', reset)
+  }
+</script>

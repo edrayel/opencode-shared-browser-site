@@ -5,29 +5,30 @@ import Base from '../layouts/Base.astro'
 import CodeBlock from '../components/CodeBlock.astro'
 import GuardTable from '../components/GuardTable.astro'
 import Callout from '../components/Callout.astro'
+import Demo from '../components/Demo.astro'
 
 const REPO = 'https://github.com/edrayel/opencode-shared-browser'
 ---
 
 <Base
-  title="opencode-shared-browser — one signed-in Chrome, shared across opencode instances"
-  description="Run several opencode instances against one browser that is already signed in. CDP sharing, plus a guard plugin that stops concurrent agents from destroying each other's tabs."
+  title="opencode-shared-browser: one signed-in Chrome, shared by several opencode instances"
+  description="Run several opencode instances against one browser that is already signed in. A CDP launcher, an MCP wrapper, and a guard plugin that stops concurrent agents from destroying each other's tabs."
 >
   <!-- ── Hero ─────────────────────────────────────────────────────────── -->
   <section class="shell pt-20 pb-16 sm:pt-28 sm:pb-20">
     <div class="max-w-3xl">
-      <!-- The detailed mark, not the simplified favicon silhouette: at 72px the
-           full render reads properly and the flat version looks anonymous. -->
       <img src="/logo.svg" alt="opencode-shared-browser logo" width="120" height="72" class="mb-9 w-32" />
       <h1 class="text-4xl sm:text-5xl lg:text-6xl">
-        One signed-in Chrome,<br />
-        shared across opencode instances.
+        Several agents.<br />
+        One signed-in Chrome.
       </h1>
       <p class="mt-6 max-w-2xl text-lg leading-relaxed text-fg-muted">
-        Playwright's MCP launches a browser per session, so pointing two instances
-        at a profile holding real Google accounts makes them fight over an exclusive
-        profile lock — the second one aborts. Launch Chrome once, attach every
-        instance over CDP, and let a guard plugin keep them from interfering.
+        Playwright's MCP starts a fresh browser for every session. Point two
+        opencode instances at a profile holding real Google accounts and the
+        second one dies on Chromium's profile lock before it does any work.
+        This project runs Chrome once, lets every instance attach over CDP,
+        and puts a guard in front of the calls that would otherwise let one
+        agent ruin the afternoon for the others.
       </p>
       <div class="mt-9 flex flex-wrap items-center gap-3">
         <a
@@ -43,8 +44,11 @@ const REPO = 'https://github.com/edrayel/opencode-shared-browser'
         >
       </div>
       <p class="mt-4 font-mono text-xs text-fg-subtle">
-        Apache-2.0 · Linux/macOS · no runtime dependency beyond Playwright's own Chromium
+        Apache-2.0 · opencode v1/v2 and kilo · Linux and macOS
       </p>
+    </div>
+    <div class="mt-14 max-w-3xl">
+      <Demo />
     </div>
   </section>
 
@@ -52,10 +56,11 @@ const REPO = 'https://github.com/edrayel/opencode-shared-browser'
   <section class="shell py-16">
     <div class="grid gap-12 lg:grid-cols-[22rem_1fr]">
       <div>
-        <h2>Why not just share a profile?</h2>
+        <h2>Why you cannot just share the profile</h2>
         <p class="mt-4 text-fg-muted">
-          Chromium takes an exclusive lock on a user-data directory. A second
-          process does not degrade gracefully — it refuses to start.
+          Chromium locks its user-data directory exclusively. A second
+          process does not share gracefully, take turns, or queue. It aborts
+          in the factory:
         </p>
       </div>
       <div class="min-w-0">
@@ -68,9 +73,12 @@ ERROR:chrome_main_delegate.cc:520] Failed to create a
   to avoid profile corruption.`}
         />
         <p class="mt-5 text-fg-muted">
-          A profile per instance would dodge the lock, but each profile is a
-          separate sign-in — which defeats the point. Attaching over CDP is the
-          only arrangement that gives N processes one browser with one session.
+          A profile per instance dodges the lock and loses the sign-in, which
+          was the whole point. Attaching over CDP is the one arrangement that
+          gives N processes a single browser holding a single session. The
+          catch is that "share" turns out to mean it literally, tabs,
+          cookies, storage and all. Most of this project is coping with that
+          catch.
         </p>
       </div>
     </div>
@@ -78,24 +86,28 @@ ERROR:chrome_main_delegate.cc:520] Failed to create a
 
   <!-- ── How it works ──────────────────────────────────────────────────── -->
   <section class="shell py-16">
-    <h2>How it works</h2>
+    <h2>How the pieces fit</h2>
+    <p class="mt-4 max-w-2xl text-fg-muted">
+      Three small programs and one plugin. Nothing here is clever for its own
+      sake; each piece exists because a specific failure kept happening.
+    </p>
     <ol class="mt-8 grid gap-px border border-line bg-line sm:grid-cols-3">
       {
         [
           {
             n: '01',
-            t: 'Launch once',
-            d: 'One Chrome process opens the persistent profile with a CDP debugging port. It holds the sign-in.',
+            t: 'Chrome starts once',
+            d: 'chrome-cdp-profile opens the persistent profile with a CDP debugging port and leaves it running. Starting it twice just reports that it is already up.',
           },
           {
             n: '02',
-            t: 'Attach many',
-            d: 'Every opencode instance connects over CDP. Attach works across processes, so each gets its own tab.',
+            t: 'Instances attach',
+            d: 'The wrapper stands in for the Playwright MCP binary. If the port is dead it starts Chrome first, because an MCP that fails during opencode startup never comes back on its own. Each instance then drives its own current tab over CDP.',
           },
           {
             n: '03',
-            t: 'Guard the tabs',
-            d: 'A plugin hooks tool execution and denies the calls that would break a sibling instance.',
+            t: 'The guard says no',
+            d: 'A plugin hooks tool execution and throws on the calls that break siblings: browser_close, last-tab closes, closing while foreign tabs are open, kill-shaped code and shell commands. It also remembers which tabs are whose, on disk, so a restart does not forget.',
           },
         ].map((s) => (
           <li class="bg-canvas p-6">
@@ -120,14 +132,17 @@ playwright-mcp: mode=cdp endpoint=http://127.0.0.1:9222`}
     </div>
   </section>
 
-  <!-- ── The problem sharing creates ───────────────────────────────────── -->
+  <!-- ── Sharing is literal ────────────────────────────────────────────── -->
   <section class="shell py-16">
     <h2>Sharing means really sharing</h2>
     <p class="mt-4 max-w-2xl text-fg-muted">
-      Every attached instance sees every tab. Cookies,
-      <code class="font-mono text-sm">localStorage</code> and IndexedDB are one
-      bucket. Left alone, two agents on the same site will clobber each other —
-      and one instance ending its session can kill the browser for everyone.
+      There is no private tab. Every attached instance lists every tab, and
+      storage belongs to the browser rather than to whoever is looking at the
+      page. Two agents on the same origin will overwrite each other's
+      <code class="font-mono text-sm">localStorage</code> and both will find
+      themselves signed in everywhere the other signed in. That is not a bug
+      in the arrangement. It is the arrangement, and it sets the limit on what
+      any guard built on top can promise.
     </p>
     <div class="mt-8 grid gap-6 lg:grid-cols-2">
       <div class="min-w-0">
@@ -141,15 +156,17 @@ B reads A localStorage: set-by-A`}
       </div>
       <div class="flex flex-col gap-6">
         <Callout label="measured" tone="measured">
-          Two independent CDP clients each opened a tab. Both clients reported
-          all three tabs, and a value written by A in <code class="font-mono text-xs"
+          Two independent CDP clients each opened a tab. Both listed all
+          three, and a value one wrote to <code class="font-mono text-xs"
             >localStorage</code
-          > was readable by B on the same origin.
+          > was sitting there readable by the other. We did not design the
+          sharing to work this way. Chrome does.
         </Callout>
         <Callout label="design" tone="limit">
-          That is not a bug in the sharing — it is inherent to it. The guard's job
-          is to stop the two destructive cases: closing someone else's tab, and
-          taking the browser down with you.
+          What a guard can do is narrower and still worth doing: stop instance A
+          from closing instance B's tab, and stop either of them from taking
+          the browser down entirely. Everything else is people being honest
+          about same-site concurrency.
         </Callout>
       </div>
     </div>
@@ -159,10 +176,13 @@ B reads A localStorage: set-by-A`}
   <section class="shell py-16">
     <div class="grid gap-12 lg:grid-cols-[22rem_1fr]">
       <div>
-        <h2>Why tab ownership cannot be verified</h2>
+        <h2>The tab index lies</h2>
         <p class="mt-4 text-fg-muted">
-          The obvious implementation checks the tab index against a list of
-          targets you own. That does not work, and it fails silently.
+          The guard's first version checked ownership the obvious way: look up
+          the requested index in the browser's tab list, allow the close if
+          that tab was ours. It passed its tests. Then it closed a tab nobody
+          owned and logged that it had closed one of ours, which is the kind
+          of bug that either makes you careful or ends the project.
         </p>
       </div>
       <div class="min-w-0">
@@ -184,17 +204,19 @@ B reads A localStorage: set-by-A`}
           </div>
         </div>
         <Callout label="the bug this caused" tone="limit">
-          Looking an MCP index up in the CDP array validates the wrong tab. Our
-          first version closed an unowned <code class="font-mono text-xs"
-            >about:blank</code
-          > while its log reported closing an owned one.
+          Index 0 means pricing to the MCP and about to CDP. Validating
+          ownership through that lookup validates the wrong tab every time
+          the orderings differ, which is often enough to matter and rarely
+          enough to show up in a quick test.
         </Callout>
         <p class="mt-5 text-fg-muted">
-          Since <code class="font-mono text-sm">browser_tabs close</code> accepts
-          no target ID, there is no way to address one specific tab and prove it is
-          yours. So the guard allows a close only when every live tab is either
-          claimed by this session or inert — then whatever closes is ours by
-          definition.
+          <code class="font-mono text-sm">browser_tabs close</code> takes no
+          target ID, so there is still no way to name one specific tab and
+          prove it is yours. The guard sidesteps the problem: a close is
+          allowed only when every live tab is claimed by this session or
+          inert. Claims are counted per URL, so two tabs on the same page
+          need two claims. When the condition holds, whichever tab dies was
+          ours by definition.
         </p>
       </div>
     </div>
@@ -202,29 +224,76 @@ B reads A localStorage: set-by-A`}
 
   <!-- ── Guards ────────────────────────────────────────────────────────── -->
   <section class="shell py-16">
-    <h2>The rules, enforced</h2>
+    <h2>Rules, enforced by throwing</h2>
     <p class="mt-4 mb-8 max-w-2xl text-fg-muted">
-      Prompts asking an agent to be careful are not enforcement. The plugin hooks
-      tool execution and throws, so a denied call cannot be talked past. Every
-      decision is appended to a log.
+      Prompting an agent to be careful is a hope, and hopes do not survive
+      contact with a long-running task at 2am. The plugin hooks execution and
+      throws instead. Denials say why, name the foreign tabs, and point at
+      the legitimate move, which is usually to leave the tabs open. Every
+      decision lands in an audit log.
     </p>
     <GuardTable />
+  </section>
+
+  <!-- ── Position ──────────────────────────────────────────────────────── -->
+  <section class="shell py-16">
+    <div class="grid gap-12 lg:grid-cols-[22rem_1fr]">
+      <div>
+        <h2>Where this fits, and where it does not</h2>
+        <p class="mt-4 text-fg-muted">
+          There is now an official way to give an agent your real browser.
+          It is a good one. This tool exists for a different shape of
+          problem, and pretending otherwise would waste your time.
+        </p>
+      </div>
+      <div class="min-w-0 flex flex-col gap-6">
+        <div class="border border-line p-5">
+          <h3 class="text-base">If one agent should borrow your Chrome, use Browse</h3>
+          <p class="mt-2 text-sm leading-relaxed text-fg-muted">
+            OpenCode's own Browse product runs in your actual browser, hands
+            tabs back for logins and 2FA, groups agent tabs out of your way,
+            and works with any MCP client. For a single agent with a human
+            nearby, it is the better tool and we say so without hedging. We
+            considered that space taken.
+          </p>
+        </div>
+        <div class="border border-line p-5">
+          <h3 class="text-base">If five agents run unattended, use this</h3>
+          <p class="mt-2 text-sm leading-relaxed text-fg-muted">
+            Browse optimises for one agent plus a person. This project
+            optimises for several agents that must not kill each other while
+            nobody is watching: fail-closed close rules, claims that survive
+            restarts, a refusal of browser-killing code and shell commands,
+            and Playwright's own backstop underneath. No extension to trust,
+            no window to babysit, works headless over SSH and under systemd.
+          </p>
+        </div>
+        <p class="text-sm text-fg-muted">
+          Tested against opencode 2.5.1 and 1.19.x, kilo 7.8.40, and
+          Playwright MCP 0.0.86/0.0.87. See the
+          <a href="/docs/install/" class="text-fg underline">install guide</a> for
+          the per-host config shapes.
+        </p>
+      </div>
+    </div>
   </section>
 
   <!-- ── Verification ──────────────────────────────────────────────────── -->
   <section class="shell py-16">
     <div class="grid gap-12 lg:grid-cols-[22rem_1fr]">
       <div>
-        <h2>How it is tested</h2>
+        <h2>Tested in the way it fails</h2>
         <p class="mt-4 text-fg-muted">
-          The guard's behaviour is a pure function of the tool, its arguments, the
-          session and the live tabs — so the suite drives the real plugin from
-          separate long-lived processes instead of spawning agents.
+          The guard is a pure function of the tool call, the session, and the
+          live tabs, so the suite drives the real plugin from separate
+          processes instead of spending tokens on LLM agents. Each harness is
+          one simulated instance with its own claims, which is exactly the
+          concurrency the guard exists for.
         </p>
       </div>
       <div class="min-w-0">
         <CodeBlock
-          title="test/run.sh — three instances race to close"
+          title="test/run.sh: three instances race to close"
           lang="text"
           code={`== concurrent instances: 3-way race ==
   round 1: denied=3/3   tabs 1 -> 4
@@ -234,11 +303,15 @@ B reads A localStorage: set-by-A`}
   PASS  round 2: every instance denied
   PASS  round 2: no tab destroyed
 
-passed: 8   failed: 0`}
+passed: 28   failed: 0`}
         />
         <p class="mt-5 text-fg-muted">
-          Each round asserts both the decision and the resulting browser state, so
-          a run only passes if no tab was destroyed along the way.
+          Rounds assert both sides: the decision the guard made and the state
+          of the browser afterwards. A run passes only if no tab was
+          destroyed. The suite drives a throwaway browser on port 9333,
+          never the shared one. Restarting the shared browser to run tests
+          would sever every attached instance, which is the failure this
+          project exists to prevent. It would be a little on the nose.
         </p>
       </div>
     </div>
@@ -248,27 +321,28 @@ passed: 8   failed: 0`}
   <section class="shell py-16">
     <h2>Known limitations</h2>
     <p class="mt-4 mb-8 max-w-2xl text-fg-muted">
-      Published rather than buried. Two of these are inherent to sharing one
-      browser, and no amount of guarding removes them.
+      These are published where you can see them before you build on the tool,
+      not footnoted after. Two belong to sharing itself and no guard removes
+      them.
     </p>
     <div class="grid gap-6 sm:grid-cols-2">
       {
         [
           {
             t: 'A blank tab mid-navigation is closable',
-            d: 'about:blank is treated as inert, so if another instance is navigating, its tab can briefly read as closable. The window is narrow but real.',
+            d: 'about:blank counts as inert because Chrome always keeps a seed blank tab that no session claims. A tab another instance has just opened reads the same way for a moment. Narrow window, real window.',
           },
           {
-            t: 'Same-URL tabs are indistinguishable',
-            d: 'Ownership is tracked by URL. Two tabs on the same site cannot be told apart, so a same-site instance could have its tab closed.',
+            t: 'Same-URL tabs are counted, not identified',
+            d: 'Ownership is per-URL claim counts. Your claim cannot cover a neighbour\'s tab on the same page, but the guard still cannot name your specific tab, because close accepts an index and indices do not mean the same thing across the MCP and CDP. Closes get refused while a same-site tab is open. That is the safe failure.',
           },
           {
             t: 'Storage is shared by design',
-            d: 'Cookies, localStorage and IndexedDB are one bucket across instances. Unrelated domains are unaffected; the same origin is not.',
+            d: 'Cookies, localStorage and IndexedDB are one bucket for every attached instance. Different origins do not clash. The same origin does, quietly, in ways that look like app bugs.',
           },
           {
             t: 'The profile has real credentials',
-            d: 'Every attached instance can act as you. Use a dedicated profile, not your daily browser profile.',
+            d: 'Every attached instance can act as you. Dedicated profile, deliberate sign-ins, and a clear head about which repositories get a browser-capable agent.',
           },
         ].map((l) => (
           <div class="border border-line p-5">
@@ -278,35 +352,48 @@ passed: 8   failed: 0`}
         ))
       }
     </div>
+    <p class="mt-6 text-fg-muted">
+      The <a href="/docs/limitations/" class="text-fg underline">limitations page</a>
+      goes further, including what happens after a crash and why the guard is a
+      filter rather than a sandbox.
+    </p>
   </section>
 
   <!-- ── Install ───────────────────────────────────────────────────────── -->
   <section class="shell py-16">
     <h2>Install</h2>
+    <p class="mt-4 max-w-2xl text-fg-muted">
+      One script wires both hosts. It is also honest about what it changed,
+      and <code class="font-mono text-sm">--dry-run</code> shows all of it
+      before anything is written.
+    </p>
     <div class="mt-8 grid gap-6 lg:grid-cols-2">
       <div class="min-w-0">
         <CodeBlock
-          title="clone and link"
-          code={`git clone <repo> ~/dev/opencode-shared-browser
-cp bin/chrome-cdp-profile bin/playwright-mcp-chromium-safe ~/bin/
-cp plugins/browser-guard.ts ~/.config/opencode/plugins/
-chmod +x ~/bin/chrome-cdp-profile ~/bin/playwright-mcp-chromium-safe`}
+          title="clone and install"
+          code={`git clone https://github.com/edrayel/opencode-shared-browser \\
+  ~/dev/opencode-shared-browser
+~/dev/opencode-shared-browser/bin/install.sh          # --dry-run to preview
+~/dev/opencode-shared-browser/bin/install.sh --start # ...and bring Chrome up`}
         />
       </div>
       <div class="min-w-0">
         <CodeBlock
-          title="start the browser"
-          code={`$ ~/bin/chrome-cdp-profile
-chrome-cdp-profile: up on 9222
+          title="stop it cleanly"
+          code={`$ ~/bin/chrome-cdp-profile --stop   # graceful shutdown over CDP
 
-$ ~/bin/chrome-cdp-profile --stop   # graceful shutdown`}
+# not this: leaves exit_type unset, Chrome later "restores"
+# yesterday's tabs as unowned blockers
+$ pkill -f '[r]emote-debugging-port=9222'`}
         />
       </div>
     </div>
     <p class="mt-6 text-fg-muted">
-      Then point the Playwright MCP at the wrapper — see
-      <a href="/docs/install/" class="text-fg underline">the install guide</a> for
-      the config snippet and the environment variables.
+      The installer handles the per-host differences that trip people up by
+      hand: directory plugins on opencode v2, file plugins on kilo, native
+      timeout objects versus the legacy flat shape. Manual wiring, signing
+      in, and every environment variable live in
+      <a href="/docs/install/" class="text-fg underline">the install guide</a>.
     </p>
   </section>
 

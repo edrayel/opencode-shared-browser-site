@@ -8,45 +8,53 @@ import CodeBlock from '../../components/CodeBlock.astro'
 
 <Docs
   title="Guards"
-  description="Every rule the browser-guard plugin enforces, why each one exists, and why tab ownership cannot be verified per tab."
+  description="Every rule the browser-guard plugin enforces, why each one exists, why tab ownership cannot be verified per tab, and how claims survive a crash."
 >
   <p>
-    The guard hooks <code>tool.execute.before</code> and throws. A denied call
-    cannot be reasoned past, which is the point: instructions in
-    <code>AGENTS.md</code> asking an agent to be careful are not enforcement.
+    The plugin hooks tool execution before the call runs and throws. That bit
+    matters. An <code>AGENTS.md</code> telling agents to be careful is advice
+    a model can talk itself out of at 2am while chasing a failing test. A
+    thrown error is not negotiable. Both hook styles (v1 <code>server()</code>
+    and v2 <code>setup()</code>) call the same functions, so the two hosts
+    cannot drift into different decisions.
   </p>
 
   <h2>The rules</h2>
   <GuardTable />
 
-  <h2>Why ownership cannot be checked per tab</h2>
+  <h2>The ordering problem</h2>
   <p>
-    The obvious implementation is: keep a list of tabs this session opened, then
-    refuse to close anything not on it. That silently closes the wrong tab,
-    because the MCP's tab index and CDP's target list are not the same ordering.
+    The first version of this guard did the obvious thing. Keep a list of
+    tabs the session opened, look the requested index up in the browser's
+    tab list, refuse if that tab is not on yours. It passed its own tests
+    and then, in real use, closed an <code>about:blank</code> tab nobody
+    owned while logging that it had closed an owned one.
+  </p>
+  <p>
+    The bug is that the two lists are not the same list. We measured it with
+    two tabs open:
   </p>
   <CodeBlock
     lang="text"
-    code={`two tabs, two orderings
-
-MCP reports        CDP /json/list
+    code={`MCP reports        CDP /json/list
 [0] pricing        [0] about
 [1] about          [1] pricing`}
   />
   <p>
-    Looking an MCP index up in the CDP array validates whichever tab happens to
-    sit at that position in the <em>other</em> list. Our first version did
-    exactly this and closed an unowned <code>about:blank</code> while its own log
-    reported closing an owned one.
+    Same tabs. Opposite order. Index 0 in one world is index 1 in the other,
+    and the close tool accepts only that index. There is no target ID
+    parameter to hide behind. So the guard does not try to identify your
+    tab at all. It allows a close only when <em>every</em> live tab is
+    claimed by this session or inert, which makes the question moot:
+    whichever tab the index lands on, it was already ours.
   </p>
   <p>
-    <code>browser_tabs close</code> accepts no target ID, so there is no way to
-    address one specific tab and prove it is yours. The guard's answer is to allow
-    a close only when every live tab is either claimed by this session or inert —
-    then whatever closes is ours by definition. Conservative, but never wrong.
+    Claim counts are per URL. Two tabs on the same page need two claims from
+    you before either is covered. One claim never stretches to cover a
+    neighbour's tab just because the address matches.
   </p>
 
-  <h2>What a denial looks like</h2>
+  <h2>What a denial reads like</h2>
   <CodeBlock
     lang="text"
     code={`BLOCKED by browser-guard: 2 tab(s) here are not owned by this
@@ -57,35 +65,93 @@ when you are the sole instance using this browser; otherwise leave your tabs
 open for the user to tidy.`}
   />
   <p>
-    Denials explain themselves rather than just refusing, because the legitimate
-    response is usually to stop tidying up, not to retry.
+    Denials are written to be acted on. The useful response to that message is
+    to stop tidying up, not to retry the same call and hope.
   </p>
 
-  <h2>Claim expiry</h2>
+  <h2>A second lock on browser_close</h2>
   <p>
-    Ownership lives only in the agent process. A claim from a session that has
-    since exited would otherwise block closes forever, with no way to clear it. So
-    claims age out after <code>BROWSER_GUARD_TTL_MS</code> (15 minutes by
-    default) and the tab counts as unowned again.
-  </p>
-  <p>
-    The direction is deliberate: an expired claim becomes <em>foreign</em>, not
-    <em>ours</em>. A stale claim must never be the justification for closing
-    something.
+    The wrapper launches the MCP with <code>--shared-browser-context</code>.
+    With that flag set, Playwright throws its own refusal
+    (<em>"The browser context is shared between clients and cannot be
+    closed"</em>) before any teardown starts. So <code>browser_close</code>
+    stays impossible even in a <code>--pure</code> session where plugins
+    never loaded. The guard is still the primary enforcement. It governs tab
+    closes, which the flag does not touch. But the catastrophic call now has
+    two locks on it instead of one.
   </p>
 
-  <h2>Fails closed</h2>
+  <h2>Closing by other spellings</h2>
   <p>
-    If CDP cannot be reached, live tabs cannot be enumerated, so no close can be
-    verified. The guard denies rather than allowing on a guess. Restart the
-    browser with <code>~/bin/chrome-cdp-profile</code> rather than working around
-    it.
+    <code>browser_close</code> is not the only way to kill the shared
+    browser. <code>browser_run_code_unsafe</code> can call
+    <code>browser.close()</code> or <code>page.close()</code> directly, and a
+    shell tool can run <code>chrome-cdp-profile --stop</code> or
+    <code>pkill</code> the process. The guard reads those inputs and refuses
+    close-shaped code and stops aimed at the shared Chrome, with the same
+    explanation. Benign code and ordinary shell work pass through untouched,
+    which the tests check explicitly.
+  </p>
+  <p>
+    Be clear-eyed about what this is. It is pattern matching over strings an
+    agent supplies. A sufficiently motivated model, or a sufficiently
+    indirect shell command, finds another spelling. We would rather close
+    the obvious doors and say so honestly than pretend the filter is a
+    sandbox. It is not.
+  </p>
+
+  <h2>Crashes, restarts, and finding your tab again</h2>
+  <p>
+    Claims used to live in the plugin process and nowhere else. Restart
+    opencode and every claim vanished, while the tabs themselves sat there
+    looking foreign. Worse, the fresh MCP client adopted the first tab it
+    found as current and happily worked in it. Could be the seed blank tab.
+    Could be the tab another agent had open on your production admin panel.
+  </p>
+  <p>
+    Claims now persist to
+    <code>~/.local/state/opencode/browser-guard-tabs.json</code>. On load they
+    are pruned by TTL and intersected with what CDP says is actually live, so
+    a stale file cannot resurrect ownership of a tab that no longer exists.
+    And <code>browser_tabs select</code> claims the tab it makes current,
+    taken from the <code>(current)</code> line in Playwright's own output.
+  </p>
+  <CodeBlock
+    lang="text"
+    code={`browser_tabs list        # what is actually open right now
+browser_tabs select      # rebind to your tab; the guard records the claim
+browser_snapshot         # confirm the page before you do any more work`}
+  />
+  <p>
+    <code>list</code> never claims anything. It echoes foreign tabs too, and
+    a guard that trusted output it merely printed would mark everyone else's
+    work as its own within a day.
+  </p>
+
+  <h2>Expiry leans the safe way</h2>
+  <p>
+    Claims expire after <code>BROWSER_GUARD_TTL_MS</code>, fifteen minutes by
+    default. The direction of that expiry is a choice worth stating plainly:
+    an expired claim counts as <em>foreign</em>. It blocks closes along with
+    everyone else's tabs. The opposite choice, treating stale claims as
+    still valid, would let yesterday's session justify closing today's tab.
+    Annoying beats destructive.
+  </p>
+
+  <h2>When CDP is unreachable</h2>
+  <p>
+    No CDP answer means no tab list, which means no proof of ownership, which
+    means denial. Every close. The fix is boring: start the browser with
+    <code>~/bin/chrome-cdp-profile</code> and carry on. An unreachable
+    browser that the guard treated as an empty one would be the worst bug
+    this plugin could ship.
   </p>
 
   <h2>Audit log</h2>
   <p>
-    Every allow and deny is appended to
-    <code>~/.local/share/opencode/mcp-logs/browser-guard.log</code> with a
-    timestamp and the session id.
+    Allows and denials go to
+    <code>~/.local/share/opencode/mcp-logs/browser-guard.log</code>, one line
+    each, timestamped, with the session id. When an agent insists it never
+    closed anything, the log is the referee.
   </p>
 </Docs>
