@@ -9,11 +9,11 @@ import Callout from '../components/Callout.astro'
   title="AI use and Augmented Intelligence"
   description="A plain declaration of how generative AI assisted this codebase, and why I call the working method Augmented Intelligence: human judgement, machine labour."
 >
-  <section class="shell max-w-3xl py-16 sm:py-20">
+  <section class="shell max-w-2xl py-20 sm:py-28">
     <p class="font-mono text-xs tracking-wide text-fg-subtle uppercase">A note before the technicalities</p>
-    <h1 class="mt-4 text-4xl sm:text-5xl">Augmented, not artificial</h1>
+    <h1 class="mt-5 text-4xl leading-[1.08] sm:text-5xl">Augmented, not artificial</h1>
 
-    <div class="prose mt-10">
+    <div class="ai-use-prose mt-12">
       <p>
         This project was built with generative AI in the room. I am saying
         that plainly because pretending otherwise would be dishonest, and
@@ -48,7 +48,7 @@ import Callout from '../components/Callout.astro'
         the false impression that every line came from one pair of hands.
       </p>
 
-      <div class="not-prose my-6">
+      <div class="not-prose my-10">
         <Callout label="What this means in practice" tone="note">
           The machine could propose, draft, run, and revise. It did not get
           the final say on what was true, safe, or worth publishing. Where
@@ -123,3 +123,51 @@ import Callout from '../components/Callout.astro'
     </div>
   </section>
 </Base>
+
+<style>
+  /*
+   * This declaration is an essay, not technical documentation. It needs
+   * more air between paragraphs and headings than the shared docs prose.
+   */
+  .ai-use-prose {
+    color: var(--color-fg-muted);
+    font-size: 1.0625rem;
+    line-height: 1.85;
+  }
+
+  .ai-use-prose > * + * {
+    margin-top: 1.6rem;
+  }
+
+  .ai-use-prose h2 {
+    color: var(--color-fg);
+    font-size: 1.65rem;
+    line-height: 1.25;
+    letter-spacing: -0.035em;
+    margin-top: 4.25rem;
+    padding-top: 2.25rem;
+    border-top: 1px solid var(--color-line);
+  }
+
+  .ai-use-prose h2 + p {
+    margin-top: 1.35rem;
+  }
+
+  .ai-use-prose strong {
+    color: var(--color-fg);
+    font-weight: 500;
+  }
+
+  @media (max-width: 639px) {
+    .ai-use-prose {
+      font-size: 1rem;
+      line-height: 1.8;
+    }
+
+    .ai-use-prose h2 {
+      font-size: 1.45rem;
+      margin-top: 3.5rem;
+      padding-top: 2rem;
+    }
+  }
+</style>

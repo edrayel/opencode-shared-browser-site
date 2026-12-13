@@ -75,6 +75,15 @@ hero size. `scripts/generate-assets.py` rasterises the 16px, 32px, 48px,
 180px, ICO, and OG assets from the vector mark so the tab, touch icon, and
 social card cannot drift into different products.
 
+## Editorial prose exception
+
+The `/ai-use/` declaration is an essay rather than technical documentation,
+so it uses a scoped `.ai-use-prose` rhythm instead of the shared docs
+`.prose` rules: `1.0625rem` type, `1.85` line-height, `1.6rem` paragraph
+gaps, and `4.25rem` heading separation with a hairline rule. Mobile reduces
+to the base size at `1.8` line-height. This exception is deliberately local
+to the declaration page; it does not change the denser docs rhythm.
+
 ## Browser-tab naming
 
 Pages pass a short title into `Base.astro`, which appends `· OSB`. The home
