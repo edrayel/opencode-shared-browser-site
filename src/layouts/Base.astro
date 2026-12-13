@@ -71,6 +71,7 @@ const OG = new URL('/og.png', Astro.site ?? 'https://opencode-shared-browser.dev
       <nav class="flex shrink-0 items-center gap-4 text-sm sm:gap-6">
         <a href="/docs/install/" class="text-fg-muted hover:text-fg">Install</a>
         <a href="/docs/guards/" class="text-fg-muted hover:text-fg">Guards</a>
+        <a href="/ai-use/" class="text-fg-muted hover:text-fg">About</a>
         <a
           href={REPO}
           class="border border-line-strong px-3 py-1.5 font-medium hover:bg-surface-1"
@@ -85,7 +86,10 @@ const OG = new URL('/og.png', Astro.site ?? 'https://opencode-shared-browser.dev
 
     <footer class="shell rule mt-24 py-10 text-sm text-fg-subtle">
       <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-        <p>Apache-2.0. MIT-licensed Geist typefaces.</p>
+        <p>
+          Apache-2.0. MIT-licensed Geist typefaces.
+          <a href="/ai-use/" class="ml-2">A note on AI use</a>
+        </p>
         <p class="font-mono">
           <a href={REPO} rel="noopener">edrayel/opencode-shared-browser</a>
         </p>

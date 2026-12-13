@@ -1,0 +1,125 @@
+---
+// Copyright 2026 Edward Rajah
+// SPDX-License-Identifier: Apache-2.0
+import Base from '../layouts/Base.astro'
+import Callout from '../components/Callout.astro'
+---
+
+<Base
+  title="A declaration about AI use"
+  description="How generative AI was used in creating opencode-shared-browser, and why I describe the working method as Augmented Intelligence rather than automation."
+>
+  <section class="shell max-w-3xl py-16 sm:py-20">
+    <p class="font-mono text-xs tracking-wide text-fg-subtle uppercase">A note before the technicalities</p>
+    <h1 class="mt-4 text-4xl sm:text-5xl">Augmented, not artificial</h1>
+
+    <div class="prose mt-10">
+      <p>
+        This project was built with generative AI in the room. I am saying
+        that plainly because pretending otherwise would be dishonest, and
+        because the way the tools were used shapes what you are looking at.
+        The important part is not that AI was present. It is how the work was
+        divided.
+      </p>
+      <p>
+        I keep my own name for that division: <strong>Augmented
+        Intelligence</strong>. The bracket does the work. In <em>[A]I</em>,
+        the A is not short for artificial. It stands for augmented, meaning
+        the human remains the author of the judgement while the machine
+        helps with the labour around it. Artificial intelligence sounds like
+        a substitute mind. Augmented intelligence describes a person whose
+        reach has been extended, not replaced.
+      </p>
+
+      <h2>The simple declaration</h2>
+      <p>
+        Generative AI assisted in the research, implementation, testing,
+        documentation, and website work for this codebase, including the
+        current release. That assistance included reading upstream source,
+        drafting and revising code, designing test harnesses, checking
+        behaviour against running software, and shaping prose. I directed
+        the work, set the constraints, tested the results, and decided what
+        shipped.
+      </p>
+      <p>
+        Some of the commits carry a co-author trailer for the agent that
+        worked alongside me. That is deliberate. A reader should be able to
+        see that a human and a model collaborated, rather than being given
+        the false impression that every line came from one pair of hands.
+      </p>
+
+      <div class="not-prose my-6">
+        <Callout label="What this means in practice" tone="note">
+          The machine could propose, draft, run, and revise. It did not get
+          the final say on what was true, safe, or worth publishing. Where
+          the work mattered, I read the upstream code, ran the tests, and
+          challenged the result before accepting it.
+        </Callout>
+      </div>
+
+      <h2>How I actually work</h2>
+      <p>
+        My role in this project was not to type every character. It was to
+        decide what problem deserved solving, keep the boundaries straight,
+        and refuse answers that sounded plausible but failed in practice.
+        That distinction matters here because the subject of the tool is
+        itself a cautionary tale about plausible behaviour. The first guard
+        logic was tidy, passed its early tests, and still closed the wrong
+        tab because two APIs ordered the same tabs differently. Experience
+        taught me to distrust a clean story until the software has been made
+        to confess under real conditions.
+      </p>
+      <p>
+        So the workflow was deliberately plain. I framed the problem. The
+        model explored the code and drafted changes. We tested the changes
+        against live browsers, upstream releases, and deliberately awkward
+        cases. When the result was wrong, we kept the evidence, corrected
+        the reasoning, and changed the design. When the result was right, it
+        still had to survive the suite before it earned a commit.
+      </p>
+      <p>
+        That is slower than asking a model to generate a finished product
+        and paste it into a repository. It is also the only version of this
+        workflow I trust.
+      </p>
+
+      <h2>Where the human judgement sits</h2>
+      <p>
+        The decisions that belong to me are the ones with consequences. What
+        the guard should refuse. Which failures matter enough to design
+        around. When a convenient shortcut creates a risk for somebody
+        else's signed-in session. Whether the documentation tells the truth
+        plainly enough. Those choices are mine, and so is the responsibility
+        for them.
+      </p>
+      <p>
+        The machine helped carry the repetitive weight around those
+        decisions. It read long files. It compared APIs. It drafted
+        harnesses. It ran commands and reported failures without getting
+        tired or protective about its first answer. None of that makes the
+        judgement artificial. It makes the human judgement easier to apply
+        carefully and consistently.
+      </p>
+
+      <h2>Why disclose it at all</h2>
+      <p>
+        Transparency is part of authenticity. Readers deserve to know when a
+        codebase was shaped through collaboration with generative AI,
+        especially in a project about agents sharing sensitive browser
+        sessions. This page is not a confession and it is not marketing. It
+        is simply the provenance of the work, stated where anyone can find
+        it.
+      </p>
+      <p>
+        It also sets expectations for maintenance. If you report a defect,
+        I will not hide behind the tool that helped write the surrounding
+        code. The project is published under my name, and I am accountable
+        for what it does.
+      </p>
+      <p>
+        That is the whole philosophy in one sentence: let the machine extend
+        the work, but keep the human answerable for it.
+      </p>
+    </div>
+  </section>
+</Base>

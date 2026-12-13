@@ -44,6 +44,7 @@ src/
 ├─ data/guards.ts        guard rules, single source for the table
 └─ pages/
    ├─ index.astro        landing
+   ├─ ai-use.astro       declaration on generative AI use and Augmented Intelligence
    └─ docs/              install, guards, limitations
 scripts/generate-assets.py
 assets/source/logo.jpg   committed so assets stay reproducible
